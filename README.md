@@ -31,5 +31,3 @@ Day 1 records raw messages, including subscription acknowledgements. It does not
 5. FastAPI endpoints and rolling statistics.
 6. Dashboard and reproducible performance benchmarks.
 7. Docker, end-to-end checks, demo and architecture documentation.
-
-Development is assisted by Codex. Each milestone includes executable validation and documented limitations.
