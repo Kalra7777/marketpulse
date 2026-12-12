@@ -10,13 +10,12 @@ from marketpulse.connection import (
 
 class FakeWebSocket:
     """Fake WebSocket for testing."""
-    def __init__(self, messages=None, should_fail=False, fail_after=0):
+    def __init__(self, messages=None, should_fail=False):
         self.messages = messages or []
         self.should_fail = should_fail
-        self.fail_after = fail_after
         self.sent = None
         self.closed = False
-        self._call_count = 0
+        self._iter_index = 0
 
     async def __aenter__(self):
         return self
@@ -34,12 +33,13 @@ class FakeWebSocket:
         return self
 
     async def __anext__(self):
-        if self._call_count >= self.fail_after and self.should_fail:
+        if self._iter_index < len(self.messages):
+            msg = self.messages[self._iter_index]
+            self._iter_index += 1
+            return msg
+        if self.should_fail:
             from websockets.exceptions import WebSocketException
             raise WebSocketException("Simulated failure")
-        if self.messages:
-            msg = self.messages.pop(0)
-            return msg
         await asyncio.sleep(10)
         raise StopAsyncIteration
 
@@ -68,7 +68,7 @@ async def test_successful_connection():
 
     original_connector = get_connector()
 
-    def mock_connect(*args, **kwargs):
+    async def mock_connect(*args, **kwargs):
         return FakeWebSocket(messages=messages.copy())
 
     set_connector(mock_connect)
@@ -96,11 +96,12 @@ async def test_reconnection_on_failure():
         '{"type":"ticker","trade_id":1,"price":"100","size":"0.1","bid":"99","ask":"101","volume":"1000","open_24h":"90","low_24h":"80","high_24h":"110","low_52w":"50","high_52w":"150","price_change_24h":"10","price_percent_change_24h":"10","product_id":"BTC-USD","sequence":1,"time":"2024-01-15T10:30:00.123456Z"}'
     ]
 
-    def flaky_connector(*args, **kwargs):
+    async def flaky_connector(*args, **kwargs):
         nonlocal attempt
         attempt += 1
         if attempt == 1:
-            return FakeWebSocket(messages=[], should_fail=True, fail_after=0)
+            # First attempt: raise connection error
+            raise ConnectionError("Simulated connection failure")
         return FakeWebSocket(messages=messages.copy())
 
     original_connector = get_connector()
@@ -125,8 +126,8 @@ async def test_reconnection_on_failure():
 async def test_max_retries_exceeded():
     """Test MaxRetriesExceeded after all retries fail."""
 
-    def failing_connector(*args, **kwargs):
-        return FakeWebSocket(messages=[], should_fail=True, fail_after=0)
+    async def failing_connector(*args, **kwargs):
+        raise ConnectionError("Simulated connection failure")
 
     original_connector = get_connector()
     set_connector(failing_connector)
@@ -146,7 +147,7 @@ async def test_max_retries_exceeded():
 async def test_stale_feed_detection():
     """Test stale feed detection."""
 
-    def mock_connect(*args, **kwargs):
+    async def mock_connect(*args, **kwargs):
         return FakeWebSocket(messages=[])
 
     original_connector = get_connector()
@@ -162,8 +163,8 @@ async def test_stale_feed_detection():
         # Wait for stale detection
         await asyncio.sleep(0.3)
 
-        # Connection should be marked as unhealthy
-        assert not manager.is_healthy()
+        # Connection should be marked as unhealthy (connected = False)
+        assert not manager.state.connected
     finally:
         set_connector(original_connector)
         await manager.close()

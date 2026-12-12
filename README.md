@@ -30,6 +30,19 @@ python -m pytest -q
 - Deduplication on stable keys: `(event_type, product_id, trade_id, sequence)`
 - Collector now returns `(inserted, duplicates, stats)` instead of just count
 
+## Day 3: reconnection & stale-feed monitoring
+
+```sh
+marketpulse --products BTC-USD ETH-USD --seconds 30 --db data/marketpulse.db \
+    --max-retries 5 --base-backoff 1 --max-backoff 60 --stale-threshold 60
+python -m pytest -q
+```
+
+- `ConnectionManager` class with exponential backoff reconnection
+- Stale feed detection with configurable threshold
+- Health monitoring with heartbeat interval
+- New CLI args: `--max-retries`, `--base-backoff`, `--max-backoff`, `--stale-threshold`
+
 ## Scope and limitations
 
 Day 1 records raw messages, including subscription acknowledgements. It does not yet reconnect, validate ticker fields, deduplicate events, or guarantee lossless capture. A successful connection alone does not prove valid market data was received. This is an educational data infrastructure project, with no order placement.

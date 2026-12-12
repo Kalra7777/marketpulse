@@ -44,6 +44,7 @@ class ConnectionConfig:
 class ConnectionState:
     connected: bool = False
     last_message_time: float = 0.0
+    connection_time: float = 0.0
     retry_count: int = 0
     total_reconnects: int = 0
     last_error: Optional[str] = None
@@ -92,6 +93,8 @@ class ConnectionManager:
                 )
                 await self._ws.send(__import__('json').dumps(subscription_message))
                 self.state.connected = True
+                self.state.connection_time = time.monotonic()
+                self.state.last_message_time = 0.0
                 self.state.retry_count = 0
                 self.state.last_error = None
                 self._connected_event.set()
@@ -146,8 +149,14 @@ class ConnectionManager:
             if self._shutdown.is_set():
                 break
 
-            if self.state.connected and self.state.last_message_time > 0:
-                elapsed = time.monotonic() - self.state.last_message_time
+            if self.state.connected:
+                now = time.monotonic()
+                # Check if stale based on last message OR connection time if no messages yet
+                if self.state.last_message_time > 0:
+                    elapsed = now - self.state.last_message_time
+                else:
+                    elapsed = now - self.state.connection_time
+
                 if elapsed > self.config.stale_threshold:
                     logger.error(f"Stale feed detected: no messages for {elapsed:.1f}s")
                     # Mark as unhealthy, will trigger reconnection in collect()
