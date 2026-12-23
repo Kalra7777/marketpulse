@@ -43,6 +43,35 @@ python -m pytest -q
 - Health monitoring with heartbeat interval
 - New CLI args: `--max-retries`, `--base-backoff`, `--max-backoff`, `--stale-threshold`
 
+## Day 4: deterministic replay
+
+```sh
+python -m marketpulse.replay --db data/marketpulse.db --speed 10 --product BTC-USD
+python -m pytest -q
+```
+
+- Replays stored events in exact received order (`received_at`, then insertion id)
+- Speed scaling: `1.0` real time, `10.0` ten times faster, `0` as fast as possible
+- Product, event-type and time-range filters; sync and async iterators
+- Read-only database access, so replay never mutates captured data
+
+## Day 5: FastAPI endpoints & rolling statistics
+
+```sh
+python -m pip install -e ".[dev]"
+marketpulse-api --db data/marketpulse.db --port 8000
+# then: curl localhost:8000/health
+#       curl "localhost:8000/products/BTC-USD/stats?window=20"
+python -m pytest -q
+```
+
+- Read-only HTTP API over the SQLite store: `/health`, `/stats`, `/events`,
+  `/products/{product_id}/latest`, `/products/{product_id}/stats`
+- Rolling statistics in Decimal (mean/min/max windows, summary with stdev and
+  percent change, VWAP); prices serialised as strings to keep precision
+- A missing database returns empty results instead of an error, so the API
+  can start before the collector has captured anything
+
 ## Scope and limitations
 
 The collector supports typed event validation, SQLite deduplication, and configurable reconnection and stale-feed monitoring. It does not guarantee lossless capture or place orders. Live capture requires access to Coinbase from your network.
