@@ -72,6 +72,27 @@ python -m pytest -q
 - A missing database returns empty results instead of an error, so the API
   can start before the collector has captured anything
 
+## Day 6: dashboard & benchmarks
+
+```sh
+marketpulse-dashboard --db data/marketpulse.db --out dashboard.html
+# or serve it: marketpulse-api --db data/marketpulse.db --port 8000
+#              then open http://127.0.0.1:8000/
+marketpulse-benchmark --events 5000 --repeats 5
+marketpulse-benchmark --events 5000 --json > benchmarks.json
+python -m pytest -q
+```
+
+- Self-contained HTML dashboard (no external assets): one card per
+  product with latest price, percent change, mean, rolling mean,
+  min/max and an inline SVG price sparkline; also served at `/` by
+  the API. Read-only, and a missing database renders an empty state.
+- Reproducible benchmarks over seeded synthetic data: batch insert,
+  latest-events query, store stats and rolling statistics, reporting
+  median/min timings and throughput; `--json` for machine-readable
+  results. Benchmarks only ever write to a temporary database.
+
+
 ## Scope and limitations
 
 The collector supports typed event validation, SQLite deduplication, and configurable reconnection and stale-feed monitoring. It does not guarantee lossless capture or place orders. Live capture requires access to Coinbase from your network.

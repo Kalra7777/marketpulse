@@ -10,4 +10,6 @@ Day 4 (2026-12-21): deterministic replay of stored events in received order with
 
 Day 5 (2026-12-22): FastAPI read API over the SQLite store (/health, /stats, /events, /products/{id}/latest, /products/{id}/stats) with Decimal rolling statistics (mean/min/max windows, summary, VWAP). Read-only database access; prices serialised as strings. 55 passing tests total.
 
-Next: dashboard and reproducible performance benchmarks. (Edit verified from phone, 2026-12-21.)
+Day 6 (2026-12-24): self-contained HTML dashboard (per-product cards with latest price, change, rolling mean and SVG sparkline; served at `/` by the API and renderable to a file) and reproducible benchmarks over seeded synthetic data (insert, latest query, store stats, rolling stats; median/min timings, JSON output). 71 passing tests total.
+
+Next: Docker, end-to-end checks, demo and architecture documentation.

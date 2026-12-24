@@ -12,6 +12,8 @@ dev = ["pytest>=8,<10", "pytest-asyncio>=0.21,<1", "httpx>=0.27,<1"]
 [project.scripts]
 marketpulse = "marketpulse.collector:main"
 marketpulse-api = "marketpulse.api:main"
+marketpulse-dashboard = "marketpulse.dashboard:main"
+marketpulse-benchmark = "marketpulse.benchmarks:main"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

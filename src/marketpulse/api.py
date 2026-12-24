@@ -31,7 +31,9 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Query
+from fastapi.responses import HTMLResponse
 
+from .dashboard import collect_dashboard, render_dashboard
 from .stats import rolling_stats, summarize
 
 DEFAULT_DB = "data/marketpulse.db"
@@ -105,6 +107,11 @@ def create_app(db_path: str | Path = DEFAULT_DB) -> FastAPI:
             except InvalidOperation:
                 continue  # skip a corrupt price rather than fail the request
         return prices
+
+    @app.get("/", response_class=HTMLResponse)
+    def dashboard(window: int = Query(20, ge=2, le=MAX_LIMIT)) -> str:
+        """Day 6 dashboard: same self-contained page the CLI renders."""
+        return render_dashboard(collect_dashboard(path, window=window))
 
     @app.get("/health")
     def health() -> dict:
