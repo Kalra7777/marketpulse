@@ -93,6 +93,29 @@ python -m pytest -q
   results. Benchmarks only ever write to a temporary database.
 
 
+## Day 7: Docker, demo & architecture docs
+
+```sh
+docker compose up --build
+# open http://127.0.0.1:8000/        dashboard (empty state at first)
+# curl http://127.0.0.1:8000/health
+docker compose --profile collect run --rm collector
+# five minutes of live capture into the volume the API reads
+python -m pytest -q
+```
+
+- `Dockerfile`: `python:3.12-slim`, runtime dependencies only, non-root
+  user, database on a `/data` volume, `/health` health check; serves
+  the API and dashboard on port 8000 and starts cleanly before any
+  capture. `.dockerignore` keeps data, caches and `.venv` out of the
+  image.
+- `docker-compose.yml`: API service plus an opt-in `collect` profile
+  that runs one bounded live capture into the shared volume.
+- Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (data flow,
+  design choices, limitations) and [`docs/DEMO.md`](docs/DEMO.md)
+  (Docker and local walkthroughs). Deployment files are covered by
+  offline tests in `tests/test_deployment.py`.
+
 ## Scope and limitations
 
 The collector supports typed event validation, SQLite deduplication, and configurable reconnection and stale-feed monitoring. It does not guarantee lossless capture or place orders. Live capture requires access to Coinbase from your network.

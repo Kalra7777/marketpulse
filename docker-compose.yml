@@ -1,0 +1,38 @@
+# MarketPulse demo stack.
+#   docker compose up --build          # API + dashboard on :8000
+#   docker compose --profile collect run --rm collector
+#                                      # one bounded live capture into the
+#                                      # same volume the API reads
+services:
+  api:
+    build: .
+    image: marketpulse
+    ports:
+      - "8000:8000"
+    environment:
+      MARKETPULSE_DB: /data/marketpulse.db
+    volumes:
+      - marketpulse-data:/data
+    restart: unless-stopped
+
+  # Optional: capture live Coinbase ticker/heartbeat events for five
+  # minutes into the shared volume, then exit. Needs internet access
+  # to Coinbase; no API key is required.
+  collector:
+    build: .
+    image: marketpulse
+    profiles: ["collect"]
+    command:
+      - marketpulse
+      - --products
+      - BTC-USD
+      - ETH-USD
+      - --seconds
+      - "300"
+      - --db
+      - /data/marketpulse.db
+    volumes:
+      - marketpulse-data:/data
+
+volumes:
+  marketpulse-data:

@@ -12,4 +12,6 @@ Day 5 (2026-12-22): FastAPI read API over the SQLite store (/health, /stats, /ev
 
 Day 6 (2026-12-24): self-contained HTML dashboard (per-product cards with latest price, change, rolling mean and SVG sparkline; served at `/` by the API and renderable to a file) and reproducible benchmarks over seeded synthetic data (insert, latest query, store stats, rolling stats; median/min timings, JSON output). 71 passing tests total.
 
-Next: Docker, end-to-end checks, demo and architecture documentation.
+Day 7 (2026-12-25): Docker deployment (slim non-root image, /data volume, /health health check, compose stack with opt-in collector profile), architecture and demo documentation, and offline deployment tests. Seven-day roadmap complete. 79 passing tests total.
+
+Next: hardening backlog, one item per day.
