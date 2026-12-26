@@ -72,10 +72,52 @@ class ConnectionManager:
         self._message_queue: asyncio.Queue = asyncio.Queue()
         self._shutdown = asyncio.Event()
         self._connected_event = asyncio.Event()
+        # Incremented whenever a connection is superseded, so loops from an
+        # old socket can tell they are stale and must not touch shared state.
+        self._generation = 0
+        self._has_connected = False
 
     async def connect(self, subscription_message: dict) -> None:
-        """Establish connection and send subscription."""
+        """Establish connection and send subscription.
+
+        Safe to call again to reconnect: any previous receive/monitor
+        tasks are cancelled and the previous socket is closed first, so
+        exactly one receiver and one monitor are ever live. A successful
+        call after the first increments ``state.total_reconnects``.
+        """
+        if self._shutdown.is_set():
+            return
+        await self._stop_connection_tasks()
         await self._connect_with_retry(subscription_message)
+
+    async def _stop_connection_tasks(self) -> None:
+        """Cancel the current receive/monitor tasks and close the socket.
+
+        Bumping the generation first means a superseded loop that wakes
+        up before cancellation lands cannot queue messages or flip the
+        shared connection state for its replacement.
+        """
+        self._generation += 1
+        current = asyncio.current_task()
+        tasks = [
+            task
+            for task in (self._receive_task, self._monitor_task)
+            if task is not None and task is not current and not task.done()
+        ]
+        self._receive_task = None
+        self._monitor_task = None
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if self._ws is not None:
+            ws, self._ws = self._ws, None
+            try:
+                await asyncio.wait_for(ws.close(), timeout=self.config.close_timeout)
+            except Exception:
+                pass
+        self.state.connected = False
+        self._connected_event.clear()
 
     async def _connect_with_retry(self, subscription_message: dict) -> None:
         last_exception = None
@@ -92,6 +134,9 @@ class ConnectionManager:
                     max_size=self.config.max_size
                 )
                 await self._ws.send(__import__('json').dumps(subscription_message))
+                if self._has_connected:
+                    self.state.total_reconnects += 1
+                self._has_connected = True
                 self.state.connected = True
                 self.state.connection_time = time.monotonic()
                 self.state.last_message_time = 0.0
@@ -100,12 +145,26 @@ class ConnectionManager:
                 self._connected_event.set()
                 logger.info("WebSocket connected successfully")
 
-                # Start message receiver and health monitor
-                self._receive_task = asyncio.create_task(self._receive_loop())
-                self._monitor_task = asyncio.create_task(self._health_monitor())
+                # Start message receiver and health monitor, bound to this
+                # socket/generation so a later reconnect supersedes them.
+                generation = self._generation
+                self._receive_task = asyncio.create_task(
+                    self._receive_loop(self._ws, generation)
+                )
+                self._monitor_task = asyncio.create_task(
+                    self._health_monitor(self._ws, generation)
+                )
                 return
 
             except Exception as e:
+                if self._ws is not None:
+                    ws, self._ws = self._ws, None
+                    try:
+                        await asyncio.wait_for(
+                            ws.close(), timeout=self.config.close_timeout
+                        )
+                    except Exception:
+                        pass
                 last_exception = e
                 self.state.retry_count = attempt + 1
                 self.state.last_error = str(e)
@@ -124,29 +183,31 @@ class ConnectionManager:
 
         raise MaxRetriesExceeded(f"Failed to connect after {self.config.max_retries} retries") from last_exception
 
-    async def _receive_loop(self) -> None:
-        """Continuously receive messages from WebSocket."""
+    async def _receive_loop(self, ws, generation: int) -> None:
+        """Continuously receive messages from one WebSocket generation."""
         try:
-            async for message in self._ws:
-                if self._shutdown.is_set():
+            async for message in ws:
+                if self._shutdown.is_set() or generation != self._generation:
                     break
                 self.state.last_message_time = time.monotonic()
                 await self._message_queue.put(message)
         except WebSocketException as e:
-            logger.warning(f"WebSocket receive error: {e}")
-            self.state.connected = False
-            self._connected_event.clear()
+            if generation == self._generation:
+                logger.warning(f"WebSocket receive error: {e}")
+                self.state.connected = False
+                self._connected_event.clear()
         except Exception as e:
-            logger.error(f"Unexpected receive error: {e}")
-            self.state.connected = False
-            self._connected_event.clear()
+            if generation == self._generation:
+                logger.error(f"Unexpected receive error: {e}")
+                self.state.connected = False
+                self._connected_event.clear()
 
-    async def _health_monitor(self) -> None:
-        """Monitor connection health and detect stale feeds."""
-        while not self._shutdown.is_set():
+    async def _health_monitor(self, ws, generation: int) -> None:
+        """Monitor one connection generation and detect stale feeds."""
+        while not self._shutdown.is_set() and generation == self._generation:
             await asyncio.sleep(self.config.heartbeat_interval)
 
-            if self._shutdown.is_set():
+            if self._shutdown.is_set() or generation != self._generation:
                 break
 
             if self.state.connected:
@@ -162,12 +223,11 @@ class ConnectionManager:
                     # Mark as unhealthy, will trigger reconnection in collect()
                     self.state.connected = False
                     self._connected_event.clear()
-                    # Close the WebSocket to stop receive loop
-                    if self._ws:
-                        try:
-                            await self._ws.close()
-                        except Exception:
-                            pass
+                    # Close this generation's socket to stop its receive loop
+                    try:
+                        await ws.close()
+                    except Exception:
+                        pass
 
     async def receive(self) -> Optional[str]:
         """Receive next message from queue."""
@@ -211,24 +271,6 @@ class ConnectionManager:
         )
 
     async def close(self) -> None:
-        """Gracefully close connection."""
+        """Gracefully close connection. Safe to call more than once."""
         self._shutdown.set()
-        if self._receive_task and not self._receive_task.done():
-            self._receive_task.cancel()
-            try:
-                await self._receive_task
-            except asyncio.CancelledError:
-                pass
-        if self._monitor_task and not self._monitor_task.done():
-            self._monitor_task.cancel()
-            try:
-                await self._monitor_task
-            except asyncio.CancelledError:
-                pass
-        if self._ws:
-            try:
-                await self._ws.close()
-            except Exception:
-                pass
-        self.state.connected = False
-        self._connected_event.clear()
+        await self._stop_connection_tasks()

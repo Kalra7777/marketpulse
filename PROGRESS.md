@@ -14,4 +14,7 @@ Day 6 (2026-12-24): self-contained HTML dashboard (per-product cards with latest
 
 Day 7 (2026-12-25): Docker deployment (slim non-root image, /data volume, /health health check, compose stack with opt-in collector profile), architecture and demo documentation, and offline deployment tests. Seven-day roadmap complete. 79 passing tests total.
 
-Next: hardening backlog, one item per day.
+Hardening 1 (2026-12-26): reconnect no longer leaks tasks — a second connect cancels the previous receive/monitor tasks, closes the old socket, and generation-guards stale loops so they cannot queue messages or flip shared state; `total_reconnects` counts successful reconnects only. 84 passing tests total.
+
+Next: hardening backlog item 2, one item per day.
+

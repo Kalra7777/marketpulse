@@ -58,8 +58,11 @@ async def collect(products, db_path, seconds, connector=None, config=None):
             if not manager.is_healthy():
                 logger.warning("Connection unhealthy, attempting reconnect...")
                 try:
+                    # connect() cancels the old receive/monitor tasks and
+                    # closes the old socket before reconnecting, and counts
+                    # successful reconnects on the manager's state.
                     await manager.connect(request)
-                    reconnects += 1
+                    reconnects = manager.state.total_reconnects
                     logger.info(f"Reconnected successfully (total reconnects: {reconnects})")
                 except MaxRetriesExceeded:
                     logger.error("Max retries exceeded, stopping collection")
